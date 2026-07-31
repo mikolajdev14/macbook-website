@@ -1,36 +1,69 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MacBook Pro product page
 
-## Getting Started
+A single-page product site built around the assets in `public/`: the Draco
+compressed MacBook GLB, the Apple SF font family, the app screenshots, and the
+feature footage.
 
-First, run the development server:
+A personal front-end study. Not affiliated with Apple.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run dev     # http://localhost:3000
+npm run build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## What is on the page
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Section       | Layout                   | Assets                                                                          |
+| ------------- | ------------------------ | ------------------------------------------------------------------------------- |
+| Hero          | Pinned WebGL scene       | `models/macbook-14-transformed.glb`, `videos/feature-5.mp4`                      |
+| Display       | Full bleed zoom parallax | `screen.png`                                                                    |
+| Pro apps      | Horizontal scroll pan    | `performance1-4.png`, `performance7.png`                                         |
+| Intelligence  | Z-axis card cascade      | `title.png`, `highlight-bg.png`, `videos/feature-1.mp4`, `videos/feature-3.mp4` |
+| What else     | Asymmetric bento         | `videos/game.mp4`, `videos/feature-2.mp4`, `battery.png`, `sun.png`, `ai.png`   |
+| Configure     | Comparison cards         | `videos/hero.mp4`                                                               |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## The 3D scene
 
-## Learn More
+`components/three/` renders the GLB through react-three-fiber. Three details
+are worth knowing before editing it:
 
-To learn more about Next.js, take a look at the following resources:
+- **Draco.** The models are Draco compressed, so the decoder is vendored into
+  `public/draco/` (copied from `three/examples/jsm/libs/draco/gltf/`) rather
+  than fetched from a CDN. `useGLTF(url, "/draco/")` points at it.
+- **The live screen.** The GLB has hashed material names. `sfCQkHOWyrsLmor` is
+  the display panel, and it gets swapped for an unlit material carrying a
+  `VideoTexture`. That panel's UV island runs bottom-up, hence `flipY = true`
+  where glTF would normally want `false`.
+- **Framing.** The model is fitted to the canvas against its rotational
+  footprint, the diagonal of width by depth, so a three-quarter pose never
+  overruns the edge. See `MacbookModel.tsx`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Scroll drives the choreography through a mutable ref rather than React state,
+so turning the model never re-renders the tree. The render loop is gated on
+`useInView`, so it stops once the hero leaves the screen.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Motion and preferences
 
-## Deploy on Vercel
+Everything animates on `transform` and `opacity` only. `prefers-reduced-motion`
+is a real second build, not a switch that leaves dead scroll behind: the hero
+becomes a static product shot with the supporting copy in a plain band, the
+horizontal pan becomes a scroll-snap row, and the parallax section collapses to
+a single screen. The preference is read through `useSyncExternalStore`
+(`components/ui/useReducedMotionSafe.ts`) so the server and the client agree
+during hydration.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Section videos carry a poster frame (`public/videos/posters/`, generated with
+ffmpeg) and only fetch their source once they are on screen.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Design system
+
+Dark only, by design. Tokens live in `app/globals.css`.
+
+- One radius scale: pills for anything interactive, `2rem` outer card shells
+  with `1.625rem` inner cores for the concentric double bezel.
+- One accent (`--accent`, Apple's dark mode system blue) used only for focus
+  and selection. Primary buttons are white on near black.
+- Two easing curves, `--ease-out-expo` and `--ease-glide`. No `linear`, no
+  `ease-in-out`.
+- Type is the SF family from `public/fonts`, loaded through `next/font/local`
+  across nine weights.

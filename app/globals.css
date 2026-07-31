@@ -1,27 +1,138 @@
 @import "tailwindcss";
 
+/*
+  Page theme is LOCKED to dark. This is a product page for a black-anodised
+  laptop shot on a black stage. There is no light variant by design, so the
+  colour tokens below are absolute rather than mode-switched.
+
+  Radius system (one scale, applied everywhere):
+    interactive (nav, buttons, pills) .... rounded-full
+    card outer shell ..................... 2rem
+    card inner core ...................... 1.625rem  (2rem - 0.375rem padding)
+    small tiles / media .................. 1rem
+*/
+
 :root {
-  --background: #000000;
+  --background: #060607;
+  --surface: #0e0e11;
+  --surface-raised: #16161a;
   --foreground: #f5f5f7;
+  --muted: #8e8e94;
+  --accent: #0a84ff;
+
+  --hairline: rgb(255 255 255 / 0.09);
+  --hairline-strong: rgb(255 255 255 / 0.16);
+
+  /* one motion curve family for the whole page */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-glide: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --z-nav: 40;
+  --z-overlay: 50;
+  --z-grain: 60;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
   --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
   --font-sans: var(--font-apple-sans);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-glide: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+html {
+  color-scheme: dark;
+  scroll-behavior: smooth;
+  /* the sticky scroll scenes rely on a stable scrollbar gutter */
+  scrollbar-gutter: stable;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-apple-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-apple-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--accent) 40%, transparent);
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+/*
+  Film grain. Fixed + pointer-events-none so it never repaints with the
+  scrolling content (see performance guardrails).
+*/
+.grain-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-grain);
+  pointer-events: none;
+  opacity: 0.035;
+  mix-blend-mode: screen;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Concentric double-bezel enclosure used by every major card. */
+.bezel {
+  border-radius: 2rem;
+  padding: 0.375rem;
+  background: rgb(255 255 255 / 0.045);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 40px 80px -40px rgb(0 0 0 / 0.9);
+}
+
+.bezel-core {
+  border-radius: 1.625rem;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.1),
+    inset 0 0 0 1px rgb(255 255 255 / 0.05);
+}
+
+/* Display type: tight, low-weight, Apple-scale. */
+.display-type {
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 0.95;
+}
+
+.marquee-track {
+  animation: marquee 44s linear infinite;
+}
+
+@keyframes marquee {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
