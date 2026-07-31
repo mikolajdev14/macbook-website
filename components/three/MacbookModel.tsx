@@ -16,19 +16,25 @@ const DRACO_PATH = "/draco/";
 const SCREEN_MATERIAL = "sfCQkHOWyrsLmor";
 const SCREEN_VIDEO = "/videos/feature-5.mp4";
 
-/**
- * Measured bounds of the source model, in its own units.
- * The footprint is the diagonal of width by depth: the widest the silhouette
- * ever gets as the model turns, which is what the fit has to clear so a
- * three-quarter pose never runs off the edge of the canvas.
- */
+/** Measured bounds of the source model, in its own units. */
+const MODEL_WIDTH = 35.5;
 const MODEL_HEIGHT = 23.7;
-const MODEL_FOOTPRINT = 48.9;
+const MODEL_DEPTH = 33.7;
 /** Distance from the model's vertical centre down to the base underside. */
 const MODEL_HALF_HEIGHT = 11.84;
-/** Fraction of the canvas the widest pose is allowed to fill. */
-const FILL_X = 0.94;
-const FILL_Y = 0.84;
+
+/** Must match the camera in MacbookStage. */
+const CAMERA_Z = 5.2;
+
+/** Fraction of the canvas the silhouette is allowed to fill. */
+const FILL_X = 0.9;
+const FILL_Y = 0.82;
+/**
+ * A face-on laptop is far narrower than a three-quarter one, so a fit that is
+ * recomputed per pose would balloon the model every time it turns square to
+ * the camera. This caps how far it may grow above its worst-case fit.
+ */
+const MAX_BREATH = 1.16;
 
 type Keyframe = {
   at: number;
@@ -42,13 +48,49 @@ type Keyframe = {
  * Scroll choreography. Each beat matches a line of copy in the hero:
  * three-quarter reveal, straight-on display, edge-on profile for the
  * thinness claim, then a full revolution back to the front for the CTA.
+ *
+ * `scale` only ever pulls back. Growth is the fit's job, because only the fit
+ * knows how much room the current silhouette actually needs.
  */
 const BEATS: Keyframe[] = [
   { at: 0, rotationY: -0.62, rotationX: 0.17, z: 0, scale: 1 },
-  { at: 0.36, rotationY: 0, rotationX: 0.045, z: 0.36, scale: 1.14 },
-  { at: 0.68, rotationY: 1.42, rotationX: 0.015, z: 0.08, scale: 1.04 },
-  { at: 1, rotationY: Math.PI * 2, rotationX: 0.11, z: -0.16, scale: 0.94 },
+  { at: 0.36, rotationY: 0, rotationX: 0.045, z: 0.18, scale: 1 },
+  { at: 0.68, rotationY: 1.42, rotationX: 0.015, z: 0.05, scale: 1 },
+  { at: 1, rotationY: Math.PI * 2, rotationX: 0.11, z: -0.14, scale: 0.93 },
 ];
+
+/**
+ * Screen-space extents of the model's bounding box at a given pose. Euler
+ * order is XYZ, so the yaw applies first and the tilt then works on the
+ * already-rotated depth.
+ */
+function poseSpan(rotationY: number, rotationX: number) {
+  const cosY = Math.abs(Math.cos(rotationY));
+  const sinY = Math.abs(Math.sin(rotationY));
+  const spanX = MODEL_WIDTH * cosY + MODEL_DEPTH * sinY;
+  const spanZ = MODEL_WIDTH * sinY + MODEL_DEPTH * cosY;
+  const spanY =
+    MODEL_HEIGHT * Math.abs(Math.cos(rotationX)) +
+    spanZ * Math.abs(Math.sin(rotationX));
+  return { spanX, spanY, spanZ };
+}
+
+/**
+ * The tightest fit any pose in the choreography demands. Seeded with a
+ * 45 degree yaw, which is the widest a box ever projects, so a pose added
+ * between the keyframes can never exceed it.
+ */
+const WORST_CASE = (() => {
+  const seed = poseSpan(Math.PI / 4, 0.17);
+  let spanX = seed.spanX;
+  let spanY = seed.spanY;
+  for (const beat of BEATS) {
+    const span = poseSpan(beat.rotationY, beat.rotationX);
+    spanX = Math.max(spanX, span.spanX);
+    spanY = Math.max(spanY, span.spanY);
+  }
+  return { spanX, spanY };
+})();
 
 function sample(progress: number) {
   const p = THREE.MathUtils.clamp(progress, 0, 1);
@@ -88,66 +130,31 @@ export function MacbookModel({ progress, still = false }: MacbookModelProps) {
   const viewport = useThree((state) => state.viewport);
 
   /**
-   * Fit to whichever axis runs out first. The canvas is a tall narrow column
-   * on desktop and a short wide band on a phone, so a fixed scale would
-   * either crop the product or strand it in the middle of the frame.
+   * The scale that is safe for every pose. Used as the starting point and as
+   * the ceiling the per-pose fit is allowed to grow towards.
    */
-  const fit = Math.min(
-    (viewport.width * FILL_X) / MODEL_FOOTPRINT,
-    (viewport.height * FILL_Y) / MODEL_HEIGHT,
+  const baseFit = Math.min(
+    (viewport.width * FILL_X) / WORST_CASE.spanX,
+    (viewport.height * FILL_Y) / WORST_CASE.spanY,
   );
 
-  const video = useMemo(() => {
+  /**
+   * The player and its texture are built together and torn down together.
+   * Splitting them across two memos lets a re-render hand a live texture a
+   * video that the other memo's cleanup has already reset, which shows up as
+   * a dead black panel.
+   */
+  const screen = useMemo(() => {
     if (typeof document === "undefined") return null;
-    const el = document.createElement("video");
-    el.src = SCREEN_VIDEO;
-    el.loop = true;
-    el.muted = true;
-    el.defaultMuted = true;
-    el.playsInline = true;
-    el.preload = "auto";
-    el.crossOrigin = "anonymous";
-    return el;
-  }, []);
 
-  const model = useMemo(() => {
-    const root = scene.clone(true);
-
-    let screenTexture: THREE.VideoTexture | null = null;
-    if (video) {
-      screenTexture = new THREE.VideoTexture(video);
-      screenTexture.colorSpace = THREE.SRGBColorSpace;
-      // The panel's UV island runs bottom-up, which is the opposite of how
-      // glTF normally lays textures out, so the default flip is the right one.
-      screenTexture.flipY = true;
-      screenTexture.minFilter = THREE.LinearFilter;
-      screenTexture.magFilter = THREE.LinearFilter;
-      screenTexture.generateMipmaps = false;
-    }
-
-    root.traverse((child) => {
-      const mesh = child as THREE.Mesh;
-      if (!mesh.isMesh) return;
-
-      const material = mesh.material;
-      const name = Array.isArray(material) ? material[0]?.name : material?.name;
-
-      if (screenTexture && name === SCREEN_MATERIAL) {
-        // A display emits its own light. Basic + untonemapped keeps the
-        // panel bright against the black stage instead of muddying it.
-        mesh.material = new THREE.MeshBasicMaterial({
-          map: screenTexture,
-          toneMapped: false,
-        });
-      }
-    });
-
-    return root;
-  }, [scene, video]);
-
-  useEffect(() => {
-    if (!video) return;
-
+    const video = document.createElement("video");
+    video.src = SCREEN_VIDEO;
+    video.loop = true;
+    video.muted = true;
+    video.defaultMuted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    video.setAttribute("aria-hidden", "true");
     // Some engines refuse to decode a video that is not in the document, so
     // it lives off screen rather than detached.
     Object.assign(video.style, {
@@ -159,9 +166,48 @@ export function MacbookModel({ progress, still = false }: MacbookModelProps) {
       opacity: "0",
       pointerEvents: "none",
     });
-    video.setAttribute("aria-hidden", "true");
-    document.body.appendChild(video);
 
+    const texture = new THREE.VideoTexture(video);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    // The panel's UV island runs bottom-up, which is the opposite of how
+    // glTF normally lays textures out, so the default flip is the right one.
+    texture.flipY = true;
+    texture.minFilter = THREE.LinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
+
+    return { video, texture };
+  }, []);
+
+  const model = useMemo(() => {
+    const root = scene.clone(true);
+    if (!screen) return root;
+
+    root.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+
+      const material = mesh.material;
+      const name = Array.isArray(material) ? material[0]?.name : material?.name;
+
+      if (name === SCREEN_MATERIAL) {
+        // A display emits its own light. Basic + untonemapped keeps the
+        // panel bright against the black stage instead of muddying it.
+        mesh.material = new THREE.MeshBasicMaterial({
+          map: screen.texture,
+          toneMapped: false,
+        });
+      }
+    });
+
+    return root;
+  }, [scene, screen]);
+
+  useEffect(() => {
+    if (!screen) return;
+    const { video, texture } = screen;
+
+    document.body.appendChild(video);
     const play = () => void video.play().catch(() => {});
     play();
     video.addEventListener("loadeddata", play);
@@ -170,65 +216,73 @@ export function MacbookModel({ progress, still = false }: MacbookModelProps) {
       video.removeEventListener("loadeddata", play);
       video.pause();
       video.remove();
-      video.removeAttribute("src");
-      video.load();
+      texture.dispose();
     };
-  }, [video]);
+  }, [screen]);
 
   useEffect(() => {
     return () => {
       model.traverse((child) => {
         const mesh = child as THREE.Mesh;
         if (!mesh.isMesh) return;
+        // Only the panel material is ours to free. Everything else is shared
+        // with the cached glTF and has to outlive this component.
         const material = mesh.material;
-        if (material instanceof THREE.MeshBasicMaterial) {
-          material.map?.dispose();
-          material.dispose();
-        }
+        if (material instanceof THREE.MeshBasicMaterial) material.dispose();
       });
     };
   }, [model]);
 
   useFrame((_, delta) => {
-    if (!group.current) return;
+    const rig = group.current;
+    if (!rig) return;
+
     const target = sample(still ? 0 : progress.current);
     // Critically damped follow: the model carries visual mass instead of
     // snapping to the scrollbar.
     const k = 5.5;
-    group.current.rotation.y = THREE.MathUtils.damp(
-      group.current.rotation.y,
+    rig.rotation.y = THREE.MathUtils.damp(
+      rig.rotation.y,
       target.rotationY,
       k,
       delta,
     );
-    group.current.rotation.x = THREE.MathUtils.damp(
-      group.current.rotation.x,
+    rig.rotation.x = THREE.MathUtils.damp(
+      rig.rotation.x,
       target.rotationX,
       k,
       delta,
     );
-    group.current.position.z = THREE.MathUtils.damp(
-      group.current.position.z,
-      target.z,
-      k,
-      delta,
+    rig.position.z = THREE.MathUtils.damp(rig.position.z, target.z, k, delta);
+
+    // Fit against the silhouette that is on screen this frame, not against the
+    // model's width. A turned laptop is half again as wide as a square-on one.
+    const { spanX, spanY, spanZ } = poseSpan(rig.rotation.y, rig.rotation.x);
+
+    // Anything pushed towards the camera projects larger than it measures at
+    // the pivot plane. Half the rotated depth is a fair stand-in for where the
+    // silhouette's outer edge actually sits.
+    const nearZ = rig.position.z + (spanZ * rig.scale.x) / 2;
+    const magnification = CAMERA_Z / Math.max(1, CAMERA_Z - nearZ);
+
+    const poseFit = Math.min(
+      (viewport.width * FILL_X) / (spanX * magnification),
+      (viewport.height * FILL_Y) / (spanY * magnification),
     );
-    const s = THREE.MathUtils.damp(
-      group.current.scale.x,
-      target.scale,
-      k,
-      delta,
-    );
-    group.current.scale.setScalar(s);
+
+    const fit = Math.min(poseFit, baseFit * MAX_BREATH) * target.scale;
+    rig.scale.setScalar(THREE.MathUtils.damp(rig.scale.x, fit, k, delta));
   });
 
   return (
-    <group ref={group} dispose={null}>
-      {/* Recentred so the model turns about its own middle. */}
+    <group ref={group} scale={baseFit} dispose={null}>
+      {/* Recentred so the model turns about its own middle. `dispose={null}`
+          keeps react-three-fiber from freeing geometry that `clone` shares
+          with the cached glTF. */}
       <primitive
         object={model}
-        scale={fit}
-        position={[0, -(MODEL_HALF_HEIGHT - 0.96) * fit, 0]}
+        position={[0, -(MODEL_HALF_HEIGHT - 0.96), 0]}
+        dispose={null}
       />
     </group>
   );

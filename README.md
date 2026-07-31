@@ -34,9 +34,12 @@ are worth knowing before editing it:
   the display panel, and it gets swapped for an unlit material carrying a
   `VideoTexture`. That panel's UV island runs bottom-up, hence `flipY = true`
   where glTF would normally want `false`.
-- **Framing.** The model is fitted to the canvas against its rotational
-  footprint, the diagonal of width by depth, so a three-quarter pose never
-  overruns the edge. See `MacbookModel.tsx`.
+- **Framing.** The fit is recomputed per frame against the silhouette that is
+  actually on screen. A turned laptop is half again as wide as a square-on
+  one, and anything dollied towards the camera projects larger than it
+  measures at the pivot plane, so fitting to the model's width alone runs the
+  three-quarter and face-on poses off the edge of the canvas. `MAX_BREATH`
+  caps how far the model may grow as it turns square. See `MacbookModel.tsx`.
 
 Scroll drives the choreography through a mutable ref rather than React state,
 so turning the model never re-renders the tree. The render loop is gated on
