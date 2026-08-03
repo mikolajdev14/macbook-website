@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useRef } from "react";
 import { motion, useScroll, useTransform, type MotionStyle } from "motion/react";
+import { Kicker } from "@/components/ui/Kicker";
 import { Reveal } from "@/components/ui/Reveal";
 import { useReducedMotionSafe } from "@/components/ui/useReducedMotionSafe";
 
@@ -133,9 +134,7 @@ function Scene({
     <div className="mx-auto grid w-full max-w-[1400px] grid-cols-1 items-center gap-14 px-4 md:grid-cols-12 md:gap-14 md:px-10">
       <div className="md:col-span-5">
         <Reveal>
-          <p className="inline-flex items-center rounded-full bg-white/[0.06] px-3 py-1 text-[10px] font-medium uppercase tracking-[0.22em] text-muted shadow-[inset_0_0_0_1px_var(--hairline)]">
-            Liquid Retina XDR
-          </p>
+          <Kicker>Liquid Retina XDR</Kicker>
         </Reveal>
 
         <Reveal delay={0.06}>

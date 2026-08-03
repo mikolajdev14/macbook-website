@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { motion, useScroll, useTransform } from "motion/react";
+import { Kicker } from "@/components/ui/Kicker";
 import { useReducedMotionSafe } from "@/components/ui/useReducedMotionSafe";
 
 const APPS = [
@@ -69,9 +70,7 @@ export function ProApps() {
 
   const header = (
     <header className="mx-auto w-full max-w-[1400px] px-4 md:px-10">
-      <p className="inline-flex items-center rounded-full bg-white/[0.06] px-3 py-1 text-[10px] font-medium uppercase tracking-[0.22em] text-muted shadow-[inset_0_0_0_1px_var(--hairline)]">
-        Pro apps
-      </p>
+      <Kicker>Five pro apps, on one machine</Kicker>
       <h2
         id="pro-apps-title"
         className="display-type mt-5 max-w-[18ch] text-[clamp(2rem,5.4vw,4.4rem)]"

@@ -9,6 +9,7 @@ import {
   useScroll,
   useTransform,
 } from "motion/react";
+import { Kicker } from "@/components/ui/Kicker";
 import { PillButton } from "@/components/ui/PillButton";
 import { StageFallback } from "@/components/three/StageFallback";
 import { useReducedMotionSafe } from "@/components/ui/useReducedMotionSafe";
@@ -120,9 +121,7 @@ export function Hero() {
                   leadInteractive ? "" : "pointer-events-none"
                 }`}
               >
-                <p className="inline-flex items-center rounded-full bg-white/[0.06] px-3 py-1 text-[10px] font-medium uppercase tracking-[0.22em] text-muted shadow-[inset_0_0_0_1px_var(--hairline)]">
-                  MacBook Pro
-                </p>
+                <Kicker>The new MacBook Pro</Kicker>
                 <h1
                   id="hero-title"
                   className="display-type mt-5 text-[clamp(2.5rem,6.2vw,4.9rem)] text-foreground"
@@ -204,9 +203,7 @@ function StaticHero() {
     >
       <div className="mx-auto grid min-h-[100dvh] max-w-[1400px] grid-rows-[auto_minmax(18rem,1fr)] gap-6 px-4 pt-20 pb-10 md:grid-cols-[minmax(0,43%)_minmax(0,57%)] md:grid-rows-1 md:items-center md:gap-10 md:px-10 md:pt-24">
         <div>
-          <p className="inline-flex items-center rounded-full bg-white/[0.06] px-3 py-1 text-[10px] font-medium uppercase tracking-[0.22em] text-muted shadow-[inset_0_0_0_1px_var(--hairline)]">
-            MacBook Pro
-          </p>
+          <Kicker>The new MacBook Pro</Kicker>
           <h1
             id="hero-title"
             className="display-type mt-5 text-[clamp(2.5rem,6.2vw,4.9rem)]"
